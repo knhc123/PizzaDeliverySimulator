@@ -1,0 +1,12 @@
+{
+  "dependencies": {
+    "com.unity.ai.assistant": "2.21.0-pre.1",
+    "com.unity.ai.inference": "2.6.1",
+    "com.unity.netcode.gameobjects": "2.5.1",
+    "com.unity.services.authentication": "3.4.0",
+    "com.unity.services.core": "1.14.0",
+    "com.unity.services.relay": "1.2.0",
+    "com.unity.transport": "2.6.0",
+    "com.unity.ugui": "2.0.0"
+  }
+}
