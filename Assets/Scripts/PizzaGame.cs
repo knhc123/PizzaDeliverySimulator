@@ -1172,7 +1172,7 @@ public class PizzaGame : MonoBehaviour
         public float lastBlocked;
     }
     readonly List<CameraOccluder> cameraOccluders = new List<CameraOccluder>();
-    readonly Vector3[] cameraSightSamples = new Vector3[5];
+    readonly Vector3[] cameraSightSamples = new Vector3[3];
 
     void RegisterCameraOccluder(GameObject root)
     {
@@ -1234,7 +1234,7 @@ public class PizzaGame : MonoBehaviour
     void SetOccluderFaded(CameraOccluder item, bool faded)
     {
         if (item.faded == faded) return;
-        float alpha = item.root && item.root.name == "Bridge railing" ? .50f : .32f;
+        float alpha = item.root && item.root.name == "Bridge railing" ? .70f : .60f;
         for (int i=0; i<item.renderers.Length; i++)
         {
             Renderer r = item.renderers[i];
@@ -1270,13 +1270,10 @@ public class PizzaGame : MonoBehaviour
     {
         Vector3 origin = cameraTarget.position;
         Vector3 focus = displayedCarPosition + Vector3.up * 1.4f;
-        Vector3 right = cameraTarget.right * 1.45f;
-        Vector3 forward = car.transform.forward * 2.5f;
+        Vector3 right = cameraTarget.right * .85f;
         cameraSightSamples[0] = focus;
         cameraSightSamples[1] = focus + right;
         cameraSightSamples[2] = focus - right;
-        cameraSightSamples[3] = focus + forward;
-        cameraSightSamples[4] = focus - forward;
         float now = Time.unscaledTime;
         foreach (var item in cameraOccluders)
         {
@@ -1285,15 +1282,20 @@ public class PizzaGame : MonoBehaviour
                 SetOccluderFaded(item,false);
                 continue;
             }
-            bool blocked = item.bounds.Contains(origin);
+            bool blocked = false;
             for (int i=0; i<cameraSightSamples.Length && !blocked; i++)
             {
                 Vector3 delta = cameraSightSamples[i] - origin;
                 float distance = delta.magnitude;
-                if (distance > .01f && item.bounds.IntersectRay(
-                    new Ray(origin,delta/distance),out float hitDistance) &&
-                    hitDistance < distance - .05f)
-                    blocked = true;
+                if (distance <= .01f) continue;
+                Ray ray = new Ray(origin,delta/distance);
+                if (!item.bounds.IntersectRay(ray,out float broadHit) || broadHit >= distance-.05f) continue;
+                foreach (Renderer part in item.renderers)
+                {
+                    if (!part || !part.enabled || !part.gameObject.activeInHierarchy) continue;
+                    if (part.bounds.Contains(origin) || (part.bounds.IntersectRay(ray,out float hit) && hit < distance-.05f))
+                    { blocked = true; break; }
+                }
             }
             if (blocked)
             {
