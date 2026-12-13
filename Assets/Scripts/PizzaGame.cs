@@ -546,7 +546,7 @@ public class PizzaGame : MonoBehaviour
     {
         Application.targetFrameRate = 60;
         if (PlayerPrefs.HasKey("Pizza.Fullscreen"))
-            Screen.fullScreenMode = PlayerPrefs.GetInt("Pizza.Fullscreen") == 1 ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+            ApplyDisplayMode(PlayerPrefs.GetInt("Pizza.Fullscreen") == 1);
         menuArt = Resources.Load<Texture2D>("PizzaDelivery/MainMenuArt");
         if (SceneManager.GetActiveScene().name == "MainMenu")
             foreach (var camera in FindObjectsByType<Camera>(FindObjectsSortMode.None))
@@ -1577,8 +1577,8 @@ public class PizzaGame : MonoBehaviour
             // The illustrated title screen and PizzaCity HUD are untouched.
             float menuUiScale = Mathf.Min(2f,
                 Mathf.Min((Screen.width - 24f) / 490f,
-                          (Screen.height - 24f) / 385f));
-            menuUiScale = Mathf.Max(.65f, menuUiScale);
+                          (Screen.height - 24f) / (settingsOpen ? 490f : 385f)));
+            menuUiScale = Mathf.Max(settingsOpen ? .25f : .65f, menuUiScale);
             Matrix4x4 previousMenuMatrix = GUI.matrix;
             // Coordinates below already use Screen.width/scale and
             // Screen.height/scale. Translating again pushes the panel off-screen.
@@ -1949,7 +1949,7 @@ public class PizzaGame : MonoBehaviour
 
     void DrawPauseMenu()
     {
-        float scale = Mathf.Min(2f, Mathf.Min(Screen.width / 510f, Screen.height / 410f));
+        float scale = Mathf.Min(2f, Mathf.Min(Screen.width / 510f, Screen.height / (pauseSettingsOpen ? 490f : 410f)));
         if (scale <= 0f) return;
         Matrix4x4 previousMatrix = GUI.matrix;
         try
@@ -2016,10 +2016,40 @@ public class PizzaGame : MonoBehaviour
         if (clear && stageNumber<3) GUI.Label(new Rect(x+15*scale,y+393*scale,w-30*scale,32*scale),"다음 도시에서는 자금과 차량 강화가 초기화됩니다.",small);
     }
 
+    static readonly Vector2Int[] WindowSizes = {
+        new Vector2Int(800,450), new Vector2Int(960,540),
+        new Vector2Int(1280,720), new Vector2Int(1600,900),
+        new Vector2Int(1920,1080), new Vector2Int(2560,1440)
+    };
+
+    int WindowSizeIndex()
+    {
+        int index = Mathf.Clamp(PlayerPrefs.GetInt("Pizza.WindowSize",2),0,WindowSizes.Length-1);
+        Resolution desktop = Screen.currentResolution;
+        while (index > 0 && (WindowSizes[index].x > desktop.width || WindowSizes[index].y > desktop.height)) index--;
+        return index;
+    }
+
+    void ApplyDisplayMode(bool fullscreen)
+    {
+        if (fullscreen)
+        {
+            Resolution desktop = Screen.currentResolution;
+            Screen.SetResolution(desktop.width,desktop.height,FullScreenMode.FullScreenWindow);
+        }
+        else
+        {
+            Vector2Int size = WindowSizes[WindowSizeIndex()];
+            Screen.SetResolution(size.x,size.y,FullScreenMode.Windowed);
+        }
+        PlayerPrefs.SetInt("Pizza.Fullscreen",fullscreen ? 1 : 0);
+        PlayerPrefs.Save();
+    }
+
     void DrawSettings(float w, float h, GUIStyle title, GUIStyle label, GUIStyle button, bool inPause = false)
     {
         GUI.DrawTexture(new Rect(0,0,w,h), PastelTexture(new Color(0,0,0,.48f),0));
-        float pw = Mathf.Min(460f,w-24f), ph = 350f;
+        float pw = Mathf.Min(460f,w-24f), ph = 450f;
         float x = (w-pw)*.5f, y = (h-ph)*.5f;
         PastelPanel(new Rect(x,y,pw,ph),new Color(1f,.96f,.87f));
         GUI.Label(new Rect(x,y+10,pw,42),"설정",title);
@@ -2036,15 +2066,35 @@ public class PizzaGame : MonoBehaviour
         bool full = Screen.fullScreenMode != FullScreenMode.Windowed;
         if (PastelMenuButton(new Rect(x+24,y+210,bw,42),"창 모드" + (!full ? " ✓" : ""),!full ? new Color(.68f,.91f,.77f) : Color.white,button))
         {
-            Screen.fullScreenMode = FullScreenMode.Windowed;
-            PlayerPrefs.SetInt("Pizza.Fullscreen",0);
+            ApplyDisplayMode(false);
         }
         if (PastelMenuButton(new Rect(x+34+bw,y+210,bw,42),"전체 화면" + (full ? " ✓" : ""),full ? new Color(.68f,.91f,.77f) : Color.white,button))
         {
-            Screen.fullScreenMode = FullScreenMode.FullScreenWindow;
-            PlayerPrefs.SetInt("Pizza.Fullscreen",1);
+            ApplyDisplayMode(true);
         }
-        if (PastelMenuButton(new Rect(x+24,y+280,pw-48,48),"저장하고 돌아가기",new Color(.68f,.91f,.77f),button))
+        int index = WindowSizeIndex();
+        Vector2Int selected = WindowSizes[index];
+        GUI.Label(new Rect(x+24,y+260,pw-48,26),full ? "해상도 (창 모드에서 변경)" : "창 모드 해상도",left);
+        bool oldEnabled = GUI.enabled;
+        GUI.enabled = oldEnabled && !full && index > 0;
+        if (PastelMenuButton(new Rect(x+24,y+292,55,42),"<",Color.white,button))
+        {
+            PlayerPrefs.SetInt("Pizza.WindowSize",index-1);
+            ApplyDisplayMode(false);
+        }
+        Resolution monitor = Screen.currentResolution;
+        GUI.enabled = oldEnabled && !full && index+1 < WindowSizes.Length &&
+            WindowSizes[index+1].x <= monitor.width && WindowSizes[index+1].y <= monitor.height;
+        if (PastelMenuButton(new Rect(x+pw-79,y+292,55,42),">",Color.white,button))
+        {
+            PlayerPrefs.SetInt("Pizza.WindowSize",index+1);
+            ApplyDisplayMode(false);
+        }
+        GUI.enabled = oldEnabled;
+        GUIStyle center = new GUIStyle(left); center.alignment = TextAnchor.MiddleCenter;
+        GUI.Label(new Rect(x+82,y+292,pw-164,42),selected.x+" × "+selected.y,center);
+        GUI.Label(new Rect(x+24,y+343,pw-48,28),full ? "전체 화면은 모니터 해상도를 사용합니다." : "현재 창: "+Screen.width+" × "+Screen.height,center);
+        if (PastelMenuButton(new Rect(x+24,y+385,pw-48,48),"저장하고 돌아가기",new Color(.68f,.91f,.77f),button))
         {
             PlayerPrefs.Save();
             if (inPause) ClosePauseSettings();
